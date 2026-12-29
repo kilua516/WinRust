@@ -154,8 +154,14 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
             let down = w == WM_KEYDOWN as usize || w == WM_SYSKEYDOWN as usize;
             let bar = BAR.load(Relaxed) as HWND;
             // Alt+Tab: our own switcher. Without explorer Windows only flips to the next window blindly, and a fullscreen
-            // game often takes the focus straight back.
+            // game often takes the focus straight back. Ask downstream low-level hooks first: remote desktop viewers with
+            // keyboard grab only consume the key when their own window has focus, so yielding on a non-zero result passes
+            // Alt+Tab to the remote while leaving local Alt+Tab alone. No process/window name list is needed.
             if k.vkCode == VK_TAB as u32 && k.flags & LLKHF_ALTDOWN != 0 && GetAsyncKeyState(VK_CONTROL as i32) >= 0 {
+                let r = CallNextHookEx(null_mut(), n, w, l);
+                if r != 0 {
+                    return r;
+                }
                 if down {
                     SWITCHING.store(true, Relaxed);
                     PostMessageW(bar, ALT_TAB, (GetAsyncKeyState(VK_SHIFT as i32) < 0) as usize, 0);
