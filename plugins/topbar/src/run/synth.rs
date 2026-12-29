@@ -250,6 +250,19 @@ pub(super) fn is_remote_desktop_window(class: &str, exe_file: &str) -> bool {
     ) || file.starts_with("qemu-system-")
 }
 
+/// ZS-Desktop (a TurboVNC-derived Java viewer) runs as `javaw.exe` spawned by `zs-isp-client.exe`.
+/// Match only the child/parent exe names so no install path or directory layout is assumed.
+pub(super) fn is_zs_desktop_viewer(file: &str, parent_exe: &str) -> bool {
+    file.eq_ignore_ascii_case("javaw.exe") && parent_exe.eq_ignore_ascii_case("zs-isp-client.exe")
+}
+
+/// Parent exe name of `pid`, or "" if unavailable. Only invoked for `javaw.exe` foreground windows.
+fn parent_exe_of(pid: u32) -> String {
+    let parents = winrust_common::proc::parent_ids();
+    let Some(&ppid) = parents.get(&pid) else { return String::new(); };
+    winrust_common::proc::exe_name(ppid).unwrap_or_default()
+}
+
 /// A key while a remote desktop client is in front, once the client's own hook has seen it: (is Win still held alone, open
 /// Start now). `taken` = the client kept the key for the remote PC. One it leaves (Parsec outside immersive mode, a windowed
 /// mstsc) would open Windows' own Start here, so ours opens in its place.
@@ -289,7 +302,9 @@ pub(crate) unsafe fn update_remote_fg(fg: HWND) {
     let exe = exe_of(fg);
     let file = exe.rsplit('\\').next().unwrap_or("");
     BLOCK_F1.store(block_help(file), Relaxed);
-    REMOTE_FG.store(is_remote_desktop_window(&class, file), Relaxed);
+    // Exempt the ZS-Desktop VNC viewer by child/parent exe names (no path match).
+    let zs_viewer = file.eq_ignore_ascii_case("javaw.exe") && is_zs_desktop_viewer(file, &parent_exe_of(pid));
+    REMOTE_FG.store(is_remote_desktop_window(&class, file) || zs_viewer, Relaxed);
     recover_stuck_modifiers();
 }
 

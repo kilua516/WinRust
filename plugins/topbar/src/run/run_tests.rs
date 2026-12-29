@@ -3,7 +3,8 @@ use super::hook_match::{
     alt_down_after, alt_recovery_mask, alt_release_targets, alt_system_bits, stuck_alt, touchpad_search_tap,
 };
 use super::synth::{
-    PostMsg, SynthKey, arm_suppress, dispatch_alt_up, is_remote_desktop_window, recover_alt_modifiers, remote_win,
+    PostMsg, SynthKey, arm_suppress, dispatch_alt_up, is_remote_desktop_window, is_zs_desktop_viewer,
+    recover_alt_modifiers, remote_win,
     run_synth_cmd, should_probe_win, should_release_stuck_alt, stuck_win, track_alt_state, win_down_after,
 };
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
@@ -903,4 +904,13 @@ fn close_dispatch_precedes_tile_hdr_and_always_on_top_groups() {
     assert!(swallowed);
     assert!(!tile_down_after_up);
     assert_eq!(held_after_up, 0x54);
+}
+
+#[test]
+fn detects_zs_desktop_viewer_by_child_and_parent_exe_names() {
+    assert!(is_zs_desktop_viewer("javaw.exe", "zs-isp-client.exe"));
+    assert!(is_zs_desktop_viewer("JAVAW.EXE", "ZS-ISP-CLIENT.EXE"));
+    assert!(!is_zs_desktop_viewer("javaw.exe", "explorer.exe"));
+    assert!(!is_zs_desktop_viewer("java.exe", "zs-isp-client.exe"));
+    assert!(!is_zs_desktop_viewer("", ""));
 }
